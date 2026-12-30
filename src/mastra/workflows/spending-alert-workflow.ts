@@ -4,16 +4,17 @@ import {
   composeInsight,
   computeRunway,
   computeVelocity,
+  explainForecast,
   insightResultSchema,
   insightTextSchema,
   runwayResultSchema,
-  safeDailySpend,
   spendingProfileSchema,
   velocityResultSchema,
   type InsightText,
   type SpendingProfile,
   type VelocityResult,
 } from '../lib/spending';
+import { writeGroundedText } from '../lib/grounding';
 
 const analyzeVelocityStep = createStep({
   id: 'analyze-velocity',
@@ -25,18 +26,10 @@ const analyzeVelocityStep = createStep({
 
 const calculateRunwayStep = createStep({
   id: 'calculate-runway',
-  description: 'Calculates how many days until budget is depleted and the projected depletion date',
+  description: 'Forecasts the month end from previous months, and the date the budget runs out',
   inputSchema: velocityResultSchema,
   outputSchema: runwayResultSchema,
-  execute: async ({ inputData, getInitData }) => {
-    const initData = getInitData() as SpendingProfile;
-    return computeRunway({
-      monthlyBudget: initData.monthlyBudget,
-      totalMonthSpend: inputData.totalMonthSpend,
-      currentVelocity: inputData.currentVelocity,
-      asOf: initData.asOf,
-    });
-  },
+  execute: async ({ getInitData }) => computeRunway(getInitData() as SpendingProfile),
 });
 
 const generateInsightStep = createStep({
@@ -62,37 +55,36 @@ Use only the figures below; do not invent or recompute other numbers.
 User's monthly budget: $${initData.monthlyBudget}
 Historical monthly average spending: $${initData.historicalMonthlyAverage}
 
-VELOCITY ANALYSIS:
-- Current daily spend rate: $${velocity.currentVelocity}/day
-- Historical daily rate: $${velocity.historicalVelocity}/day
-- Velocity change: ${velocity.velocityChangePercent}%
-- Anomaly detected: ${velocity.isAnomalous}
-- Last 2 days spend: $${velocity.recentSpend}
+RECENT PACE:
+- Last 2 days spend: $${velocity.recentSpend} ($${velocity.currentVelocity}/day)
+- Usual daily rate: $${velocity.historicalVelocity}/day
+- Change: ${velocity.velocityChangePercent}%
+- Unusual jump, not explained by a recurring bill: ${velocity.isAnomalous}
 
-RUNWAY ANALYSIS:
-- Remaining budget: $${runway.remainingBudget}
-- Daily burn rate: $${runway.dailyBurnRate}/day
-- Days until budget depleted: ${runway.daysUntilBudgetDepleted}
-- Projected depletion date: ${runway.projectedDepletionDate}
-- Days left in month: ${runway.daysLeftInMonth}
-- Will exceed budget: ${runway.willExceedBudget}
+MONTH-END FORECAST:
+- Spent so far: $${velocity.totalMonthSpend} (${runway.budgetUtilizationPercent}% of budget)
+- Remaining budget: $${runway.remainingBudget}, days left in month: ${runway.daysLeftInMonth}
 - Projected month-end spend: $${runway.projectedMonthEndSpend}
-- Safe daily spend to stay within budget: $${safeDailySpend(runway).toFixed(2)}/day
+- Expected to go over budget: ${runway.willExceedBudget}
+- Expected date the budget runs out: ${runway.projectedDepletionDate ?? 'not this month'}
+- Reason: ${explainForecast(runway)}
+- Daily spend that stays within budget: $${runway.safeDailySpend}/day
 
 Generate a JSON response with:
 - title: short alert title matching the ${rules.severity} severity
-- message: detailed but concise explanation including the runway date
+- message: concise explanation; when the budget is expected to run out, give the date as YYYY-MM-DD
 - recommendations: array of 2-3 actionable suggestions`;
 
       try {
-        const response = await agent.generate([{ role: 'user', content: prompt }], {
-          structuredOutput: { schema: insightTextSchema },
-          // The metrics are already computed above, so no tool calls are needed here.
-          // Gemini also rejects tools combined with structured output in one request.
-          toolChoice: 'none',
+        text = await writeGroundedText(initData, prompt, async (request) => {
+          const response = await agent.generate([{ role: 'user', content: request }], {
+            structuredOutput: { schema: insightTextSchema },
+            // The metrics are already computed above, so no tool calls are needed here.
+            // Gemini also rejects tools combined with structured output in one request.
+            toolChoice: 'none',
+          });
+          return response.object ?? undefined;
         });
-
-        text = response.object ?? undefined;
       } catch {
         // Keep the rule-based wording
       }

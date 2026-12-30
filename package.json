@@ -10,7 +10,9 @@
     "example": "tsx --env-file-if-exists=.env src/scripts/run-example.ts",
     "eval": "tsx --env-file-if-exists=.env src/scripts/eval.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test test/*.test.ts",
+    "backtest": "tsx src/backtest/run.ts",
+    "check": "tsx --env-file-if-exists=.env src/scripts/daily-check.ts"
   },
   "keywords": [],
   "author": "",

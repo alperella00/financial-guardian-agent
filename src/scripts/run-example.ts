@@ -2,7 +2,7 @@ import { mastra } from '../mastra';
 import { scenarios } from '../data/scenarios';
 
 // Usage: npm run example -- [scenario-name]
-const name = process.argv[2] ?? 'acceleration-over-budget';
+const name = process.argv[2] ?? 'bill-still-due';
 const scenario = scenarios.find((s) => s.name === name);
 if (!scenario) {
   console.error(`Unknown scenario "${name}". Available: ${scenarios.map((s) => s.name).join(', ')}`);

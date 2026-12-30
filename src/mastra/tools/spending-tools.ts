@@ -1,11 +1,9 @@
 import { createTool } from '@mastra/core/tools';
-import { z } from 'zod';
 import {
-  buildDeterministicInsight,
+  analyzeProfile,
   computeRunway,
   computeVelocity,
   insightSchema,
-  runwayInputSchema,
   runwayResultSchema,
   spendingProfileSchema,
   velocityResultSchema,
@@ -21,22 +19,16 @@ export const analyzeSpendingVelocity = createTool({
 
 export const calculateRunway = createTool({
   id: 'calculate-runway',
-  description: 'Calculates financial runway: how many days until budget is depleted at current spending velocity, and the projected depletion date.',
-  inputSchema: runwayInputSchema,
+  description: 'Forecasts how the month ends by comparing it with previous months: projected spend, whether it goes over budget, and the expected date the budget runs out.',
+  inputSchema: spendingProfileSchema,
   outputSchema: runwayResultSchema,
   execute: async (inputData) => computeRunway(inputData),
 });
 
 export const generateFinancialInsight = createTool({
   id: 'generate-financial-insight',
-  description: 'Generates a proactive financial insight with severity level and actionable recommendations based on velocity analysis and runway data.',
-  inputSchema: z.object({
-    velocityChangePercent: z.number(),
-    isAnomalous: z.boolean(),
-    monthlyBudget: z.number(),
-    runway: runwayResultSchema,
-  }),
+  description: 'Generates the rule-based alert for a spending profile: severity level, message and recommendations.',
+  inputSchema: spendingProfileSchema,
   outputSchema: insightSchema,
-  execute: async ({ velocityChangePercent, isAnomalous, monthlyBudget, runway }) =>
-    buildDeterministicInsight({ velocityChangePercent, isAnomalous }, runway, monthlyBudget),
+  execute: async (inputData) => analyzeProfile(inputData).insight,
 });
